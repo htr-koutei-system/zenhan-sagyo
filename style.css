@@ -70,6 +70,11 @@ main { padding: 16px; max-width: 1400px; margin: 0 auto; }
 .login label { display: block; margin: 14px 0 6px; color: var(--muted); }
 .login .row { display: flex; gap: 8px; margin-top: 14px; }
 .login .row > * { flex: 1; }
+button.warn { border-color: var(--warn); color: var(--warn); }
+.vkey { font-size: min(30px, calc((100vw - 100px) / 18)); letter-spacing: 0; text-align: center; padding: 14px 4px; border: 2px solid var(--line); min-height: 68px; white-space: nowrap; }
+.needkey { text-align: center; padding: 48px 12px; font-size: 20px; }
+.needkey button { margin-top: 20px; }
+.vkcount { text-align: right; color: var(--muted); margin-top: 4px; }
 .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
 .keypad button { min-height: 64px; font-size: 26px; }
 .err { color: var(--ng); margin-top: 10px; min-height: 1.4em; font-weight: 700; }

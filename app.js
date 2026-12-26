@@ -2,7 +2,7 @@
 // 電波が切れたら「送信待ち」で持ち、つながったら同じ送信IDで送り直す（サーバーは同じ送信IDを二重に記録しない）。
 
 const API_URL = window.APP_CONFIG.API_URL;
-const APP_VER = 2;                    // 画面の版。サーバーの WORK.MIN_CLIENT_VER 以上にする。上げたら index.html の ?v= も変える
+const APP_VER = 3;                    // 画面の版。サーバーの WORK.MIN_CLIENT_VER 以上にする。上げたら index.html の ?v= も変える
 const IDLE_MS = 60 * 60 * 1000;       // 操作がないまま1時間でログアウト
 const TIMEOUT_MS = 30000;
 const RETRY_MS = 15000;               // 送信待ちを送り直す間隔
@@ -26,7 +26,7 @@ const S = {
   token: '', user: null, settings: null, lang: 'ja', proc: '', machine: FIX_MACHINE,
   rows: [], today: '', listAt: '', queue: [], sending: false, view: 'login', board: null, offline: false,
   lastAct: Date.now(), timers: {}, monitorUntil: 0,
-  jump: null, hl: null, bq: '', bf: 'all',
+  jump: null, hl: null, bq: '', bf: 'all', vk: '', needKey: false,
 };
 const NARROW = window.matchMedia('(max-width: 760px)');
 const $ = id => document.getElementById(id);
@@ -71,14 +71,20 @@ function device() {
   return /iPad|iPhone|Android|Mobile/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) ? 'タブレット・スマホ' : 'パソコン';
 }
 
+// 見るだけ用の合言葉。この端末に覚える。ログインしていないとき（全体の進み具合はいつも）だけ送る
+const VKEY_LEN = 16;
+const VIEW_ACTIONS = ['board', 'list', 'settings'];
+function vkeyOf(action, token) { return VIEW_ACTIONS.indexOf(action) >= 0 && (!token || action === 'board') ? { vkey: lsGet('zw_vkey') || '' } : {}; }
+
 async function api(action, data, token) {
+  const tk = token === undefined ? S.token : token;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   let j;
   try {
     const res = await fetch(API_URL, {
       method: 'POST',
-      body: JSON.stringify(Object.assign({ action: action, token: token === undefined ? S.token : token, ver: APP_VER, device: device() }, data || {})),
+      body: JSON.stringify(Object.assign({ action: action, token: tk, ver: APP_VER, device: device() }, vkeyOf(action, tk), data || {})),
       signal: ctrl.signal,
     });
     j = await res.json();
@@ -101,21 +107,88 @@ async function api(action, data, token) {
     err.code = j.code;
     throw err;
   }
+  if (j.vk && (tk || '') === (S.token || '')) setVk(j.vk);   // ログアウトの前に送った返事が後から届いても、印を上書きしない
   return j;
 }
 
-async function getBoard() {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
-  try {
-    const res = await fetch(API_URL + '?action=board', { signal: ctrl.signal });
-    const j = await res.json();
-    if (!j.ok) throw new Error(j.error);
-    return j;
-  } finally {
-    clearTimeout(timer);
-  }
+/** 合言葉の状態（ok・none・ng・login）。none・ng のときだけ上のバーに印を出す */
+function setVk(vk) {
+  S.vk = vk;
+  const el = $('btn-vkey');
+  el.classList.toggle('hidden', vk !== 'none' && vk !== 'ng');
+  el.textContent = vk === 'ng' ? t('vkBtnNg') : t('vkBtnNone');
 }
+
+/** 合言葉が無くて断られたエラーなら、入力を促す画面にして true を返す */
+function keyRefused(e) {
+  if (e.code !== 'viewkey' && e.code !== 'viewkeyng') return false;
+  S.needKey = true;
+  S.rows = []; S.board = null;
+  PROC_CODES.forEach(c => lsDel('zw_rows_' + c));
+  setVk(e.code === 'viewkeyng' ? 'ng' : 'none');
+  if (S.view === 'list' || S.view === 'board') renderNeedKey();
+  return true;
+}
+
+function renderNeedKey() {
+  $('view').innerHTML = '<div class="needkey"><div>' + esc(S.vk === 'ng' ? t('vkBtnNg') : t('vkNeed')) + '</div><button id="nk-go" class="primary">' + esc(t('vkEnter')) + '</button></div>';
+  $('nk-go').addEventListener('click', openKeyModal);
+}
+
+/** 合言葉を入れる画面。画面のテンキーだけで入れられる（キーボードの数字も効く） */
+function openKeyModal() {
+  let v = '';
+  openModal('<h3>' + esc(t('vkTitle')) + '</h3><div class="sub">' + esc(t('vkNote')) + '</div><div class="vkey" id="vk-v"></div><div class="vkcount" id="vk-n"></div>' +
+    '<div class="keypad">' + [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => '<button data-vk="' + n + '">' + n + '</button>').join('') +
+    '<button data-vk="C" class="danger">' + esc(t('clear')) + '</button><button data-vk="0">0</button><button data-vk="B">←</button></div>' +
+    '<div class="err" id="vk-err"></div>' +
+    '<div class="row"><button id="vk-cancel">' + esc(t('cancel')) + '</button><button id="vk-ok" class="primary" disabled>' + esc(t('ok')) + '</button></div>');
+  const box = $('vk-v');
+  let busy = false;
+  const draw = () => {
+    box.textContent = ('●'.repeat(v.length) + '_'.repeat(VKEY_LEN - v.length)).replace(/(.{4})(?=.)/g, '$1 ');
+    $('vk-n').textContent = v.length + '/' + VKEY_LEN;
+    $('vk-ok').disabled = busy || v.length !== VKEY_LEN;
+  };
+  const push = k => {
+    if (busy) return;
+    if (k === 'C') v = ''; else if (k === 'B') v = v.slice(0, -1); else if (v.length < VKEY_LEN) v += k;
+    $('vk-err').textContent = '';
+    draw();
+  };
+  const submit = async () => {
+    if (busy || v.length !== VKEY_LEN) return;
+    busy = true; draw(); loading(true);
+    let err = '';
+    try {
+      const j = await api('settings', { vkey: v }, '');
+      if (j.vk === 'ng') err = t('vkBtnNg');
+      else if (j.vk !== 'ok') err = t('vkNotReady');
+    } catch (e) { err = e.message; }
+    loading(false); busy = false;
+    if (!document.body.contains(box)) return;
+    if (err) { sound('ng'); $('vk-err').textContent = err; draw(); return; }
+    lsSet('zw_vkey', v);
+    S.needKey = false;
+    closeModal();
+    toast(t('vkSaved'));
+    if (S.view === 'board') { renderBoard(); loadBoard(); } else if (S.view === 'list') { renderList(); loadList(); }
+  };
+  document.querySelectorAll('#modal-body button[data-vk]').forEach(b => b.addEventListener('click', () => push(b.dataset.vk)));
+  $('vk-ok').addEventListener('click', submit);
+  $('vk-cancel').addEventListener('click', closeModal);
+  const onKey = e => {
+    if (!document.body.contains(box)) { document.removeEventListener('keydown', onKey); return; }
+    if (/^[0-9]$/.test(e.key)) { e.preventDefault(); push(e.key); }
+    else if (e.key === 'Backspace') { e.preventDefault(); push('B'); }
+    else if (e.key === 'Enter' && v.length === VKEY_LEN) { e.preventDefault(); submit(); }
+    else if (e.key === 'Escape') closeModal();
+  };
+  document.addEventListener('keydown', onKey);
+  draw();
+}
+
+async function getBoard() { return api('board'); }
 
 let toastTimer = null;
 function toast(msg, ng) {
@@ -176,6 +249,7 @@ function setBar() {
   $('btn-board').textContent = S.view === 'board' ? t('back') : t('board');
   $('btn-board').classList.toggle('hidden', BOARD_ONLY);
   $('btn-lang').textContent = t('lang');
+  setVk(S.vk);
   $('btn-refresh').textContent = t('refresh');
   $('btn-logout').textContent = t('logout');
   $('btn-logout').classList.toggle('hidden', !S.token || BOARD_ONLY);
@@ -342,12 +416,13 @@ async function loadList(silent) {
   if (!silent) loading(true);
   try {
     const j = await api('list', { proc: S.proc }, S.token);
-    S.rows = j.rows; S.today = j.today; S.listAt = j.at; S.offline = false;
+    S.rows = j.rows; S.today = j.today; S.listAt = j.at; S.offline = false; S.needKey = false;
     lsSet('zw_rows_' + S.proc, { rows: j.rows, today: j.today, at: j.at });
     if (S.jump && S.jump.proc === S.proc) applyJump();
     if (S.view === 'list') { renderList(); scrollToHl(); }
   } catch (e) {
     if (e.auth) { logout(e.message); return; }
+    if (keyRefused(e)) return;
     if (!silent) toast(e.message, true);
     if (e.network && !S.rows.length) {
       const c = lsGet('zw_rows_' + S.proc);
@@ -396,6 +471,7 @@ function scrollToHl() {
 }
 
 function renderList() {
+  if (S.needKey && !S.token) { renderNeedKey(); return; }
   const rows = visibleRows();
   const today = S.today || '';
   const act = rows.filter(r => r.status !== '完了');
@@ -877,8 +953,11 @@ function modalOpen() { return !$('modal').classList.contains('hidden'); }
 async function loadBoard() {
   try {
     S.board = await getBoard();
+    S.needKey = false;
     if (S.view === 'board') renderBoard();
   } catch (e) {
+    if (e.auth && S.token) { logout(e.message); return; }
+    if (keyRefused(e)) return;
     if (S.view === 'board') toast(e.message, true);
   }
 }
@@ -953,6 +1032,7 @@ function bcell(r, x, k) {
 }
 
 function renderBoard() {
+  if (S.needKey && !S.token && !S.board) { renderNeedKey(); return; }
   const b = S.board;
   const so = boardSort();
   const ae = document.activeElement, keep = ae && ae.id === 'bs-q' ? [ae.selectionStart, ae.selectionEnd] : null;
@@ -1014,6 +1094,7 @@ $('btn-board').addEventListener('click', () => {
 });
 $('btn-refresh').addEventListener('click', () => { touchAct(); if (S.view === 'board') loadBoard(); else loadList(); });
 $('btn-logout').addEventListener('click', () => logout());
+$('btn-vkey').addEventListener('click', () => { touchAct(); openKeyModal(); });
 $('btn-lang').addEventListener('click', () => {
   openModal('<h3>' + esc(t('lang')) + '</h3>' + langButtons() + '<div class="row"><button id="lg-cancel">' + esc(t('cancel')) + '</button></div>');
   $('lg-cancel').addEventListener('click', closeModal);

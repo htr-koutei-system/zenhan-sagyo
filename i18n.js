@@ -107,6 +107,14 @@ window.I18N = {
   loginToOpen: ['ログインすると開きます', 'Log in to open', 'Mag-log in para buksan', 'Entre para abrir', 'Inicie sesión para abrir'],
   notAssigned: ['担当の工程ではありません', 'Not your assigned process', 'Hindi mo itong proseso', 'Não é o seu processo', 'No es su proceso asignado'],
   notInList: ['この作業は一覧にありません（完了から7日を過ぎた等）', 'This job is not in the list (e.g. finished over 7 days ago)', 'Wala ito sa listahan (hal. natapos 7 araw na ang nakaraan)', 'Este trabalho não está na lista (ex.: concluído há mais de 7 dias)', 'Este trabajo no está en la lista (p. ej. terminado hace más de 7 días)'],
+  vkBtnNone: ['合言葉 未設定', 'View code not set', 'Walang view code', 'Código não definido', 'Código sin definir'],
+  vkBtnNg: ['合言葉が違います', 'Wrong view code', 'Mali ang view code', 'Código incorreto', 'Código incorrecto'],
+  vkTitle: ['見るだけ用の合言葉（数字16桁）', 'View-only code (16 digits)', 'Code para sa pagtingin (16 numero)', 'Código de visualização (16 dígitos)', 'Código de consulta (16 dígitos)'],
+  vkNote: ['この端末に1回入れると、次から聞きません', 'Enter once on this device; it will be remembered', 'Isang beses lang ilagay sa device na ito', 'Digite uma vez neste aparelho; ele será lembrado', 'Ingréselo una vez en este equipo; se recordará'],
+  vkNeed: ['見るには合言葉が要ります（ログインしても見られます）', 'A view code is needed (or log in)', 'Kailangan ang view code (o mag-log in)', 'É preciso o código (ou faça login)', 'Se necesita el código (o inicie sesión)'],
+  vkEnter: ['合言葉を入れる', 'Enter view code', 'Ilagay ang view code', 'Digitar o código', 'Ingresar el código'],
+  vkSaved: ['合言葉を覚えました', 'View code saved', 'Na-save ang view code', 'Código salvo', 'Código guardado'],
+  vkNotReady: ['まだ合言葉は使えません', 'View code is not available yet', 'Hindi pa magagamit ang view code', 'O código ainda não está disponível', 'El código aún no está disponible'],
   undoLimit: ['取り消せません', 'Cannot undo', 'Hindi ma-undo', 'Não é possível desfazer', 'No se puede deshacer'],
 };
 window.LANG_NAMES = { ja: '日本語', en: 'English', tl: 'Tagalog', pt: 'Português', es: 'Español' };
